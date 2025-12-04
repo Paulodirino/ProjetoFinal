@@ -14,7 +14,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-// Nova classe de dados para encapsular o veículo e seu status
 data class VehicleWithStatus(
     val vehicle: Vehicle,
     val needsOilChange: Boolean
@@ -24,29 +23,14 @@ class VehicleViewModel(private val repository: VehicleRepository) : ViewModel() 
 
     private val TAG = "VehicleViewModel"
 
-    // Combina os fluxos de veículos e manutenções para criar uma lista com status
     val vehiclesWithStatus: StateFlow<List<VehicleWithStatus>> = 
         repository.allVehicles.combine(repository.allMaintenances) { vehicles, maintenances ->
-            Log.d(TAG, "Recalculando o status dos veículos...")
             vehicles.map { vehicle ->
-                Log.d(TAG, "--- Verificando status para: ${vehicle.name} ---")
-                
-                // Encontra a última troca de óleo para o veículo atual
                 val lastOilChange = maintenances
                     .filter { it.vehicleId == vehicle.id && it.type == MaintenanceType.OLEO_MOTOR }
                     .maxByOrNull { it.date }
-
-                if (lastOilChange == null) {
-                    Log.w(TAG, "Nenhuma manutenção 'Troca de Óleo do Motor' encontrada para este veículo.")
-                } else {
-                    Log.i(TAG, "Última troca de óleo encontrada em: KM=${lastOilChange.kmAtMaintenance}, Horas=${lastOilChange.hoursAtMaintenance}")
-                }
                 
-                Log.d(TAG, "Detalhes do veículo: KM Atual=${vehicle.currentKm}, Horas Atuais=${vehicle.currentHours}")
-                Log.d(TAG, "Intervalos de troca: KM=${vehicle.oilChangeIntervalKm}, Horas=${vehicle.oilChangeIntervalHours}")
-
                 val needsChange = vehicle.isOilChangeNeeded(lastOilChange)
-                Log.i(TAG, "Resultado da verificação 'isOilChangeNeeded': $needsChange")
                 
                 VehicleWithStatus(
                     vehicle = vehicle,
@@ -59,8 +43,27 @@ class VehicleViewModel(private val repository: VehicleRepository) : ViewModel() 
             initialValue = emptyList()
         )
 
+    // FUNÇÃO ANTIGA (ainda usada para edições)
     fun getVehicle(id: String): Flow<Vehicle?> {
         return repository.getVehicle(id)
+    }
+
+    // NOVA FUNÇÃO: Retorna um único veículo com seu status de manutenção
+    fun getVehicleWithStatus(id: String): Flow<VehicleWithStatus?> {
+        return repository.getVehicle(id).combine(repository.allMaintenances) { vehicle, maintenances ->
+            vehicle?.let { v ->
+                val lastOilChange = maintenances
+                    .filter { it.vehicleId == v.id && it.type == MaintenanceType.OLEO_MOTOR }
+                    .maxByOrNull { it.date }
+                
+                val needsChange = v.isOilChangeNeeded(lastOilChange)
+                
+                VehicleWithStatus(
+                    vehicle = v,
+                    needsOilChange = needsChange
+                )
+            }
+        }
     }
 
     fun insertVehicle(vehicle: Vehicle) {
@@ -75,7 +78,7 @@ class VehicleViewModel(private val repository: VehicleRepository) : ViewModel() 
         viewModelScope.launch { repository.deleteVehicle(vehicle) }
     }
 
-    // Maintenance methods
+    // Métodos de Manutenção
     fun getMaintenance(maintenanceId: String): Flow<Maintenance?> {
         return repository.getMaintenance(maintenanceId)
     }

@@ -1,17 +1,12 @@
 package com.example.projetofinal.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-// CORREÇÃO: Importando do pacote 'data'
 import com.example.projetofinal.data.MaintenanceType
 import com.example.projetofinal.viewmodel.VehicleViewModel
 
@@ -20,7 +15,8 @@ import com.example.projetofinal.viewmodel.VehicleViewModel
 fun EditMaintenanceScreen(
     vehicleViewModel: VehicleViewModel,
     maintenanceId: String,
-    onMaintenanceUpdated: () -> Unit
+    onMaintenanceUpdated: () -> Unit,
+    onMaintenanceDeleted: () -> Unit // PARÂMETRO ADICIONADO
 ) {
     val maintenance by vehicleViewModel.getMaintenance(maintenanceId).collectAsState(initial = null)
     val maintenanceTypes = MaintenanceType.values()
@@ -30,15 +26,39 @@ fun EditMaintenanceScreen(
     var isExpanded by remember { mutableStateOf(false) }
     var kmAtMaintenance by remember { mutableStateOf("") }
     var hoursAtMaintenance by remember { mutableStateOf("") }
+    
+    // Estado para o diálogo de confirmação
+    var showDeleteDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(maintenance) {
         maintenance?.let {
             description = it.description
             kmAtMaintenance = it.kmAtMaintenance.toString()
             hoursAtMaintenance = it.hoursAtMaintenance.toString()
-            // CORREÇÃO: a comparação agora é direta com o enum
             selectedMaintenanceType = it.type
         }
+    }
+
+    // Diálogo de confirmação de exclusão
+    if (showDeleteDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteDialog = false },
+            title = { Text("Confirmar Exclusão") },
+            text = { Text("Tem certeza de que deseja excluir este registro de manutenção? Esta ação não pode ser desfeita.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        maintenance?.let { vehicleViewModel.deleteMaintenance(it) }
+                        showDeleteDialog = false
+                        onMaintenanceDeleted()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) { Text("Excluir") }
+            },
+            dismissButton = {
+                Button(onClick = { showDeleteDialog = false }) { Text("Cancelar") }
+            }
+        )
     }
 
     Scaffold(
@@ -59,7 +79,6 @@ fun EditMaintenanceScreen(
                 onExpandedChange = { isExpanded = it }
             ) {
                 TextField(
-                    // CORREÇÃO: Usando o campo 'displayName' para exibição
                     value = selectedMaintenanceType?.displayName ?: "Selecione um Tipo",
                     onValueChange = {},
                     readOnly = true,
@@ -73,12 +92,8 @@ fun EditMaintenanceScreen(
                 ) {
                     maintenanceTypes.forEach { type ->
                         DropdownMenuItem(
-                            // CORREÇÃO: Usando o campo 'displayName' para exibição
                             text = { Text(type.displayName) },
-                            onClick = {
-                                selectedMaintenanceType = type
-                                isExpanded = false
-                            }
+                            onClick = { selectedMaintenanceType = type; isExpanded = false }
                         )
                     }
                 }
@@ -107,12 +122,13 @@ fun EditMaintenanceScreen(
                 modifier = Modifier.fillMaxWidth()
             )
 
+            Spacer(modifier = Modifier.height(8.dp))
+
             Button(
                 onClick = {
                     maintenance?.let { currentMaintenance ->
                         selectedMaintenanceType?.let { type ->
                             val updatedMaintenance = currentMaintenance.copy(
-                                // CORREÇÃO: o tipo agora é o próprio enum
                                 type = type,
                                 description = description,
                                 kmAtMaintenance = kmAtMaintenance.toFloatOrNull() ?: currentMaintenance.kmAtMaintenance,
@@ -127,6 +143,15 @@ fun EditMaintenanceScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Salvar Alterações")
+            }
+
+            // --- BOTÃO DE EXCLUIR ADICIONADO ---
+            OutlinedButton(
+                onClick = { showDeleteDialog = true }, // Abre o diálogo
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+            ) {
+                Text("Excluir Manutenção")
             }
         }
     }

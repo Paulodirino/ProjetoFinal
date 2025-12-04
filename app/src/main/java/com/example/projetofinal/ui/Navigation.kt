@@ -3,14 +3,17 @@ package com.example.projetofinal.ui
 import android.content.Intent
 import android.util.Log
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
+import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.projetofinal.util.CredentialsManager
 import com.example.projetofinal.util.CsvExporter
 import com.example.projetofinal.viewmodel.VehicleViewModel
 import kotlinx.coroutines.flow.firstOrNull
@@ -23,146 +26,142 @@ fun AppNavigation(vehicleViewModel: VehicleViewModel) {
     val scope = rememberCoroutineScope()
     val TAG = "AppNavigation"
 
-    NavHost(navController = navController, startDestination = "vehicleList") {
+    val credentialsManager = remember { CredentialsManager(context) }
+
+    NavHost(navController = navController, startDestination = "login") {
+
+        composable("login") {
+            LoginScreen(
+                // CORREÇÃO DEFINITIVA: Recebe os 3 parâmetros da LoginScreen
+                onLoginClicked = { email, password, save ->
+                    // 1. Salva as credenciais usando o gerenciador
+                    credentialsManager.saveCredentials(email, password, save)
+
+                    // 2. Navega para a lista de veículos
+                    navController.navigate("vehicleList") {
+                        popUpTo(navController.graph.startDestinationId) { inclusive = true }
+                    }
+                },
+                onSignUpClicked = { navController.navigate("signUp") }
+            )
+        }
+
+        composable("signUp") {
+            SignUpScreen(
+                onSignUpClicked = { navController.popBackStack() }
+            )
+        }
+
         composable("vehicleList") {
-            Log.d(TAG, "Tela: vehicleList. Exibindo lista de veículos.")
             VehicleListScreen(
                 vehicleViewModel = vehicleViewModel,
-                onAddVehicle = {
-                    Log.d(TAG, "Ação: Clique em 'Adicionar Veículo'. Navegando para 'addVehicle'.")
-                    navController.navigate("addVehicle")
-                },
-                onVehicleClick = { vehicleId ->
-                    Log.d(TAG, "Ação: Clique em um veículo. Navegando para 'vehicleDetail/$vehicleId'.")
-                    navController.navigate("vehicleDetail/$vehicleId")
-                }
+                onAddVehicle = { navController.navigate("addVehicle") },
+                onVehicleClick = { vehicleId -> navController.navigate("vehicleDetail/$vehicleId") }
             )
         }
+        
         composable("addVehicle") {
-            Log.d(TAG, "Tela: addVehicle. Exibindo formulário de cadastro.")
             AddVehicleScreen(
                 vehicleViewModel = vehicleViewModel,
-                onVehicleAdded = {
-                    Log.d(TAG, "Ação: Veículo adicionado com sucesso. Retornando para a lista.")
-                    navController.popBackStack()
-                }
+                onVehicleAdded = { navController.popBackStack() }
             )
         }
+        
         composable(
             route = "vehicleDetail/{vehicleId}",
             arguments = listOf(navArgument("vehicleId") { type = NavType.StringType })
         ) { backStackEntry ->
             val vehicleId = backStackEntry.arguments?.getString("vehicleId")
-            Log.d(TAG, "Tela: vehicleDetail. Tentando carregar com vehicleId: $vehicleId")
-
             if (!vehicleId.isNullOrBlank()) {
-                Log.i(TAG, "vehicleId '$vehicleId' é válido. Carregando VehicleDetailScreen.")
                 VehicleDetailScreen(
                     vehicleViewModel = vehicleViewModel,
                     vehicleId = vehicleId,
-                    onAddMaintenance = {
-                        Log.d(TAG, "Ação: Clique em 'Adicionar Manutenção'. Navegando para 'addMaintenance/$vehicleId'.")
-                        navController.navigate("addMaintenance/$vehicleId")
-                    },
-                    onExport = {
-                        Log.d(TAG, "Ação: Clique em 'Exportar' para o vehicleId: $vehicleId.")
-                        scope.launch {
-                            val vehicle = vehicleViewModel.getVehicle(vehicleId).firstOrNull()
-                            val maintenances = vehicleViewModel.getMaintenancesForVehicle(vehicleId).firstOrNull()
-
-                            if (vehicle != null && !maintenances.isNullOrEmpty()) {
-                                Log.i(TAG, "Exportação: Dados encontrados. Veículo: '${vehicle.name}', Manutenções: ${maintenances.size}.")
-                                val file = CsvExporter().exportMaintenances(context, vehicle.name, maintenances)
-                                val uri = FileProvider.getUriForFile(context, context.packageName + ".provider", file)
-                                val sendIntent: Intent = Intent().apply {
-                                    action = Intent.ACTION_SEND
-                                    putExtra(Intent.EXTRA_STREAM, uri)
-                                    type = "text/csv"
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                }
-                                val shareIntent = Intent.createChooser(sendIntent, "Exportar Manutenções")
-                                context.startActivity(shareIntent)
-                            } else {
-                                Log.w(TAG, "Exportação falhou: Veículo (encontrado=${vehicle != null}) ou manutenções (encontradas=${maintenances?.size ?: 0}) não encontrados.")
-                            }
-                        }
-                    },
-                    onEditVehicle = {
-                        Log.d(TAG, "Ação: Clique em 'Editar Veículo'. Navegando para 'editVehicle/$vehicleId'.")
-                        navController.navigate("editVehicle/$vehicleId")
-                    },
-                    onDeleteVehicle = {
-                        Log.w(TAG, "Ação: Clique em 'Deletar Veículo' para o vehicleId: $vehicleId.")
-                        scope.launch {
-                            val vehicleToDelete = vehicleViewModel.getVehicle(vehicleId).firstOrNull()
-                            if (vehicleToDelete != null) {
-                                vehicleViewModel.deleteVehicle(vehicleToDelete)
-                                Log.i(TAG, "Sucesso: Veículo '${vehicleToDelete.name}' deletado. Retornando.")
-                                navController.popBackStack()
-                            } else {
-                                Log.e(TAG, "Erro ao deletar: Veículo com ID '$vehicleId' não encontrado no banco de dados.")
-                            }
-                        }
-                    },
-                    onEditMaintenance = { maintenanceId ->
-                        Log.d(TAG, "Ação: Clique em 'Editar Manutenção'. Navegando para 'editMaintenance/$maintenanceId'.")
-                        navController.navigate("editMaintenance/$maintenanceId")
-                    }
+                    onAddMaintenance = { navController.navigate("addMaintenance/$vehicleId") },
+                    onEditMaintenance = { maintenanceId -> navController.navigate("editMaintenance/$maintenanceId") },
+                    onEditVehicle = { navController.navigate("editVehicle/$vehicleId") },
+                    onDeleteVehicle = { deleteVehicle(scope, vehicleViewModel, vehicleId, navController) },
+                    onExport = { exportData(scope, context, vehicleViewModel, vehicleId) }
                 )
             } else {
-                Log.e(TAG, "Erro Crítico: vehicleId recebido é nulo ou inválido ($vehicleId). Não é possível carregar a tela de detalhes.")
+                Log.e(TAG, "Erro Crítico: vehicleId recebido é nulo ou inválido ($vehicleId).")
             }
         }
+        
         composable(
             route = "addMaintenance/{vehicleId}",
             arguments = listOf(navArgument("vehicleId") { type = NavType.StringType })
         ) { backStackEntry ->
             val vehicleId = backStackEntry.arguments?.getString("vehicleId")
-            Log.d(TAG, "Tela: addMaintenance. Tentando carregar com vehicleId: $vehicleId")
-
             if (!vehicleId.isNullOrBlank()) {
                 AddMaintenanceScreen(
                     vehicleViewModel = vehicleViewModel,
-                    vehicleId = vehicleId, // Passa o String
+                    vehicleId = vehicleId,
                     onMaintenanceAdded = { navController.popBackStack() }
                 )
             } else {
-                Log.e(TAG, "Erro Crítico: vehicleId recebido é nulo ou inválido ($vehicleId). Não é possível carregar a tela de adicionar manutenção.")
+                Log.e(TAG, "Erro Crítico: vehicleId nulo em addMaintenance.")
             }
         }
+        
         composable(
             route = "editVehicle/{vehicleId}",
             arguments = listOf(navArgument("vehicleId") { type = NavType.StringType })
         ) { backStackEntry ->
             val vehicleId = backStackEntry.arguments?.getString("vehicleId")
-            Log.d(TAG, "Tela: editVehicle. Tentando carregar com vehicleId: $vehicleId")
-
             if (!vehicleId.isNullOrBlank()) {
                 EditVehicleScreen(
                     vehicleViewModel = vehicleViewModel,
-                    vehicleId = vehicleId, // Passa o String
+                    vehicleId = vehicleId,
                     onVehicleUpdated = { navController.popBackStack() }
                 )
             } else {
-                Log.e(TAG, "Erro Crítico: vehicleId recebido é nulo ou inválido ($vehicleId). Não é possível carregar a tela de edição de veículo.")
+                Log.e(TAG, "Erro Crítico: vehicleId nulo em editVehicle.")
             }
         }
+        
         composable(
             route = "editMaintenance/{maintenanceId}",
             arguments = listOf(navArgument("maintenanceId") { type = NavType.StringType })
         ) { backStackEntry ->
             val maintenanceId = backStackEntry.arguments?.getString("maintenanceId")
-            Log.d(TAG, "Tela: editMaintenance. Tentando carregar com maintenanceId: $maintenanceId")
-
             if (!maintenanceId.isNullOrBlank()) {
                 EditMaintenanceScreen(
                     vehicleViewModel = vehicleViewModel,
-                    maintenanceId = maintenanceId, // Passa o String
-                    onMaintenanceUpdated = { navController.popBackStack() }
+                    maintenanceId = maintenanceId,
+                    onMaintenanceUpdated = { navController.popBackStack() },
+                    onMaintenanceDeleted = { navController.popBackStack() }
                 )
             } else {
-                Log.e(TAG, "Erro Crítico: maintenanceId recebido é nulo ou inválido ($maintenanceId). Não é possível carregar a tela de edição de manutenção.")
+                Log.e(TAG, "Erro Crítico: maintenanceId nulo em editMaintenance.")
             }
+        }
+    }
+}
+
+private fun exportData(scope: kotlinx.coroutines.CoroutineScope, context: android.content.Context, vehicleViewModel: VehicleViewModel, vehicleId: String) {
+    scope.launch {
+        val vehicle = vehicleViewModel.getVehicle(vehicleId).firstOrNull()
+        val maintenances = vehicleViewModel.getMaintenancesForVehicle(vehicleId).firstOrNull()
+        if (vehicle != null && !maintenances.isNullOrEmpty()) {
+            val file = CsvExporter().exportMaintenances(context, vehicle.name, maintenances)
+            val uri = FileProvider.getUriForFile(context, context.packageName + ".provider", file)
+            val sendIntent: Intent = Intent().apply {
+                action = Intent.ACTION_SEND
+                putExtra(Intent.EXTRA_STREAM, uri)
+                type = "text/csv"
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(sendIntent, "Exportar Manutenções"))
+        }
+    }
+}
+
+private fun deleteVehicle(scope: kotlinx.coroutines.CoroutineScope, vehicleViewModel: VehicleViewModel, vehicleId: String, navController: NavHostController) {
+    scope.launch {
+        val vehicleToDelete = vehicleViewModel.getVehicle(vehicleId).firstOrNull()
+        if (vehicleToDelete != null) {
+            vehicleViewModel.deleteVehicle(vehicleToDelete)
+            navController.popBackStack()
         }
     }
 }
