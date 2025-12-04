@@ -1,0 +1,39 @@
+name: Android CI
+
+# Este workflow é acionado em cada push para a branch "main"
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  build:
+    # O trabalho será executado em uma máquina virtual Ubuntu
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. Baixa o código do seu repositório para a máquina virtual
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # 2. Configura o ambiente Java (JDK 17), necessário para o Android
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      # 3. Dá permissão de execução para o Gradle Wrapper
+      - name: Grant execute permission for gradlew
+        run: chmod +x ./gradlew
+
+      # 4. Executa o comando para construir o projeto
+      #    Isso garante que não há erros de compilação.
+      - name: Build with Gradle
+        run: ./gradlew build
+
+      # 5. (Opcional, mas recomendado) Executa os testes unitários
+      #    Isso garante que a lógica do seu app continua funcionando como esperado.
+      - name: Run unit tests
+        run: ./gradlew test
